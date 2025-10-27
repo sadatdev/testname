@@ -2,11 +2,7 @@ import { betterAuth } from 'better-auth';
 import { pool } from '../config/database';
 
 export const auth = betterAuth({
-  database: {
-    provider: 'postgres',
-    type: 'postgres',
-    connectionString: process.env.DATABASE_URL!
-  },
+  database: pool,
   emailAndPassword: {
     enabled: true,
     requireEmailVerification: false
@@ -29,7 +25,7 @@ export const auth = betterAuth({
   trustedOrigins: [
     'http://localhost:3000',
     'http://localhost:5000',
-    process.env.FRONTEND_URL || 'http://localhost:3000'
+    process.env.FRONTEND_URL || 'http://localhost:5000'
   ],
   advanced: {
     generateId: () => {
