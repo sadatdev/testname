@@ -3,6 +3,7 @@ import cors from 'cors';
 import helmet from 'helmet';
 import dotenv from 'dotenv';
 import cookieParser from 'cookie-parser';
+import { toNodeHandler } from 'better-auth/node';
 import { initializeDatabase } from './config/database';
 import { auth } from './lib/auth';
 import apiRoutes from './routes/api.routes';
@@ -25,8 +26,6 @@ app.use(cors({
   credentials: true
 }));
 
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
 
 app.get('/api/health', (req, res) => {
@@ -37,7 +36,10 @@ app.get('/api/health', (req, res) => {
   });
 });
 
-app.use('/api/auth', auth.handler);
+app.use('/api/auth', toNodeHandler(auth) as any);
+
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
 
 app.use('/api', apiRoutes);
 

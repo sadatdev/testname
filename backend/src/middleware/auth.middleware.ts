@@ -1,5 +1,6 @@
 import { Response, NextFunction } from 'express';
-import { AuthRequest } from '../types';
+import { fromNodeHeaders } from 'better-auth/node';
+import { AuthRequest, User } from '../types';
 import { auth } from '../lib/auth';
 import { pool } from '../config/database';
 
@@ -9,49 +10,47 @@ export async function authMiddleware(
   next: NextFunction
 ) {
   try {
-    const authHeader = req.headers.authorization;
-    const cookieToken = req.cookies?.['better-auth.session_token'];
-    
-    const token = authHeader?.replace('Bearer ', '') || cookieToken;
+    const session = await auth.api.getSession({
+      headers: fromNodeHeaders(req.headers)
+    });
 
-    if (!token) {
+    if (!session || !session.user) {
       return res.status(401).json({
         error: 'Unauthorized',
-        message: 'No authentication token provided'
+        message: 'Authentication required'
       });
     }
 
     const client = await pool.connect();
     try {
-      const sessionResult = await client.query(
-        'SELECT s.*, u.* FROM sessions s JOIN users u ON s.user_id = u.id WHERE s.token = $1 AND s.expires_at > NOW()',
-        [token]
+      const userResult = await client.query(
+        'SELECT id, email, name, role, email_verified, image, created_at, updated_at FROM users WHERE id = $1',
+        [session.user.id]
       );
 
-      if (sessionResult.rows.length === 0) {
+      if (userResult.rows.length === 0) {
         return res.status(401).json({
           error: 'Unauthorized',
-          message: 'Invalid or expired session'
+          message: 'User not found'
         });
       }
 
-      const session = sessionResult.rows[0];
-      
+      const userData = userResult.rows[0];
       req.user = {
-        id: session.user_id,
-        email: session.email,
-        name: session.name,
-        role: session.role,
-        emailVerified: session.email_verified,
-        image: session.image,
-        createdAt: session.created_at,
-        updatedAt: session.updated_at
-      };
+        id: userData.id,
+        email: userData.email,
+        name: userData.name,
+        role: userData.role,
+        emailVerified: userData.email_verified,
+        image: userData.image,
+        createdAt: userData.created_at,
+        updatedAt: userData.updated_at
+      } as User;
 
       req.session = {
-        id: session.id,
-        userId: session.user_id,
-        expiresAt: session.expires_at
+        id: session.session.id,
+        userId: session.session.userId,
+        expiresAt: session.session.expiresAt
       };
 
       next();
@@ -60,9 +59,9 @@ export async function authMiddleware(
     }
   } catch (error) {
     console.error('Auth middleware error:', error);
-    return res.status(500).json({
-      error: 'Internal Server Error',
-      message: 'Authentication failed'
+    return res.status(401).json({
+      error: 'Unauthorized',
+      message: 'Invalid or expired session'
     });
   }
 }
